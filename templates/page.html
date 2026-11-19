@@ -1,6 +1,7 @@
 {% extends "base.html" %} {% block title %}{{ page.title}}{% endblock title %}
 {% block css %}
 <link rel="stylesheet" href="/css/page.css" />
+<link id="giallo" rel="stylesheet" type="text/css" href="/giallo.css" />
 {% endblock css %} {% block description %}{{ page.description }}{% endblock
 description %} {% block fonts
 %}Major+Mono+Display&family=Solway:wght@300;400;500;700;800{% endblock fonts %}
@@ -9,6 +10,45 @@ description %} {% block fonts
 <meta property="og:type" content="website" />
 <meta property="og:url" content="{{current_url}}" />
 <meta property="og:image" content="{{ config.base_url }}/img/og_image.png" />
+{% endblock %} {% block scripts %}
+<script>
+  window.MathJax = {
+    tex: {
+      macros: {
+        arcsinh: "\\operatorname{arcsinh}",
+        arccosh: "\\operatorname{arccosh}",
+        arctanh: "\\operatorname{arctanh}",
+        cosech: "\\operatorname{cosech}",
+        sech: "\\operatorname{sech}",
+        coth: "\\operatorname{tanh}",
+        erf: "\\operatorname{erf}",
+        dif: "\\mathop{}\\!\\mathrm{d}",
+        unit: ["\\,\\mathrm{\#1}", 1],
+        casealign: [
+          "\\left\\{\\begin{alignedat}{2}#1\\end{alignedat}\\right.",
+          1,
+        ],
+        df: ["\\frac{\\dif #1}{\\dif #2}", 2],
+        pdf: ["\\frac{\\partial #1}{\\partial #2}", 2],
+        about: "{\\sim}",
+        deg: "^{\\circ}",
+        ket: ["\\left\\vert#1\\right\\rangle", 1],
+      },
+      packages: { "[+]": ["noerrors"] },
+    },
+    loader: {
+      load: ["[tex]/noerrors"],
+    },
+    tex: {
+      inlineMath: { "[+]": [["$", "$"]] },
+    },
+  };
+</script>
+<script
+  src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"
+  async=""
+  id="MathJax-script"
+></script>
 {% endblock %} {% block content %}
 <main>
   <h1>{{ page.title }}</h1>

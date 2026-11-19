@@ -12,7 +12,8 @@ title = "Shaderland"
 [markdown]
 
 [markdown.highlighting]
-theme = "catppuccin-mocha"
+theme = "horizon"
+style = "class"
 
 [extra]
 # Put all your custom variables here
