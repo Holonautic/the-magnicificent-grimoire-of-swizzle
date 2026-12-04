@@ -1,7 +1,7 @@
 +++
 title = "a tale of TYPES and TURTLES"
 description = "adding a new automaton to <cite>Shaderland</cite>, and meeting some esoteric programming features on the way"
-date = 2026-11-28
+date = 2026-12-04 00:00:00
 +++
 Welcome back: this is the second devlog of <cite>Shaderland</cite>, my graphics programming puzzle game. The [first part of this series](1-init) introduced the overall concept of the game and the story so far. So what's next?
 
@@ -93,7 +93,7 @@ Shaderland is a game whose core mechanic is a compiler. Reinventing wheels is ge
 
 So! We "just" need to alter the shader functions to have typed outputs, to alter the codegen to handle types, to alter the CPU evaluator to both store and lookup the node outputs in the right places, and other fun things like that.
 
-The first step got three different output colour channels working, supporting three different colours of Swizzle which each respond to a different channel. Other nodes could only, at this point, send and receive f32s.
+The first step got three different output colour channels working, supporting three different colours of Swizzle which each respond to a different channel. Other nodes could only, at this point, send and receive single floating-point numbers.
 
 (video)
 
@@ -115,11 +115,13 @@ The node icons in Shaderland so far fall into two groups: either they just show 
 
 With the cross product, the illustration could show that they make a perpendicular vector. For the dot product, there isn't really such a great visual for 'a scalar representing how parallel two vectors are'. However, dot products correspond to projection, so I tried to illustrate the projection of one vector against another vector. This isn't exactly the dot product, which scales with the length of both vectors, but hopefully close enough to communicate the gist.
 
-Here are the new node symbols, first iteration...
+Here are the new node symbols...
 
 {{<image path="img/new_vector_nodes.png" alt="The ten new nodes for handling vectors in Shaderland." /> }}
 
-Hopefully these are all self-explanatory once you're familiar with the scalar versions of those nodes. The one I'm least sure about is the dot product; if you squint, you can kind of make out what the diagram is showing, but really it looks more like a piece of [Russian constructivism](https://en.wikipedia.org/wiki/Beat_the_Whites_with_the_Red_Wedge). Perhaps with some more iteration on the colours it will be clearer. Anyway...
+Hopefully these are for the most part self-explanatory once you're familiar with the scalar versions of those nodes.
+
+The one I'm least sure about is the dot product (top left); if you squint, you can kind of make out what the diagram is showing, but really it looks more like a piece of [Russian constructivism](https://en.wikipedia.org/wiki/Beat_the_Whites_with_the_Red_Wedge). Perhaps with some more iteration on the colours it will be clearer. Anyway...
 
 ### node interaction widgets
 
@@ -127,7 +129,7 @@ If nodes can store vectors, how do we depict them? It took a while to iterate on
 
 First, the scalar numerical inputs. They now display a horizontal ruler when hovered, which moves with the mouse to show the amount the value has been adjusted. There's also a ratchet-clicking sound. I believe with this it will be immediately clear how the control works.
 
-(video)
+
 
 Second, the vector-valued inputs. This needed something a bit more complex. Showing all the components for every input would be very cluttered, and I wanted a simple visual representation to show the rough size and sign of the three vector components. When hovering, three numerical inputs appear to adjust each control. The line length is based on the `tanh` of the length, so for very large components it saturates and doesn't cover the whole screen.
 
@@ -161,7 +163,7 @@ The turtle calculates an average over a small patch of pixels, and its velocity 
 
 Along with support for the turtle, it is now possible to have arbitrary numbers of characters in a level. This is the main barrier in the way of implementing later puzzles with different types of Swizzle and goals/obstacles for each one.
 
-### what is next for Shaderland?
+## what is next for Shaderland?
 
 Time has really flown by (not helped by mental health struggles, unfortunately.) The planned Early Access release date is rapidly approaching.
 
