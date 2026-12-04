@@ -95,11 +95,11 @@ So! We "just" need to alter the shader functions to have typed outputs, to alter
 
 The first step got three different output colour channels working, supporting three different colours of Swizzle which each respond to a different channel. Other nodes could only, at this point, send and receive single floating-point numbers.
 
-(video)
+{{<localvideo path="/video/shaderland-demo-merged-v2.mp4" alt="a demo of solving a level using three different output colours." />}}
 
 But it seems like a good time to get the whole thing in. We'll need full support for types, and it will be easier to design the puzzle progression once that's fully working already.
 
-Implementing this led to some interesting corners of Rust present and future. Without variadic generics, what can we do to avoid code repetition and make our design intent clear to the compiler? This ended up being such a big tangent I've moved it all to a [separate article](./2.5-variadic).
+Implementing this led to some interesting corners of Rust present and future. Without variadic generics, what can we do to avoid code repetition and make our design intent clear to the compiler? This ended up being such a big tangent I've moved it all to a [separate article](../2-1-variadic/).
 
 ## visuals for vector-typed nodes
 
@@ -127,13 +127,13 @@ The one I'm least sure about is the dot product (top left); if you squint, you c
 
 If nodes can store vectors, how do we depict them? It took a while to iterate on the widget design and getting it all to work well. While I was here, I also wanted to improve the look and feel of numerical inputs in general, since that's been a persistent point of confusion for players.
 
-First, the scalar numerical inputs. They now display a horizontal ruler when hovered, which moves with the mouse to show the amount the value has been adjusted. There's also a ratchet-clicking sound. I believe with this it will be immediately clear how the control works.
+First, the scalar numerical inputs. They now display a horizontal ruler when hovered, which moves with the mouse to show the amount the value has been adjusted. There's also a ratchet-clicking sound courtesy of Yuri Heart, who is currently working hard on expanding the soundtrack! I believe with this it will be immediately clear how the control works.
 
-
+{{<localvideo path="/video/scalar-input.mp4" alt="A demonstration of adjusting scalar-valued inputs."/>}}
 
 Second, the vector-valued inputs. This needed something a bit more complex. Showing all the components for every input would be very cluttered, and I wanted a simple visual representation to show the rough size and sign of the three vector components. When hovering, three numerical inputs appear to adjust each control. The line length is based on the `tanh` of the length, so for very large components it saturates and doesn't cover the whole screen.
 
-(video)
+{{<localvideo path="/video/vector-input.mp4" alt="A demonstration of adjusting vector-valued inputs."/>}}
 
 The three lines resemble the axes of a 3D space, and each line connects to its corresponding numerical input in a way that is *hopefully* intuitive (with colour tints to help reinforce the assocation of x and red, y and green, and z and blue). I'm not 100% that the arrangement of the values in the vector, which has z at the top and x at the bottom when the values are positive, will be intuitive. Hopefully, though, players will discover how these widgets work by fiddling with them.
 
@@ -143,25 +143,23 @@ Next up is altering the shader that draws links between nodes to support a paral
 
 The actual links between nodes are made by instancing lots of procedurally generated cylinders, so I can slide vertices in the direction of the curve's [Frenet-Serret normal](https://en.wikipedia.org/wiki/Frenet%E2%80%93Serret_formulas) to make a ribbon.
 
-(Incidentally, these curves are drawn by instancing a bunch of cylinders. The CPU produces a buffer of instances with start and endpoints and directions at the sampled point on the curve, and the vertex shader procedurally generates a triangle strip for each instance.)
+{{<image path="img/ribbons.png" alt="An example of a node graph made with the new vector-typed links." />}}
 
-(video)
+(Incidentally, these curves are drawn by instancing a bunch of cylinders. The CPU produces a buffer of instances with start and endpoints and directions at the sampled point on the curve, and the vertex shader procedurally generates a triangle strip for each instance.)
 
 ## the turtle moves
 
 With all this set up, it became possible to implement the turtle. One demo of how it works is to create a circular or spiral motion, using a vector cross product...
 
-(video)
+{{<localvideo path="/video/turtle-swim.mp4" alt="The turtle swims around an arrangement of concentric rings designed to make it swim in circles."/>}}
 
-...which also coincidentally makes the bi pride flag.
+...which also coincidentally makes a nice little bi pride flag. (Perhaps we should see what motions the other pride flags give...)
 
 The turtle's animation is all based on its speed. When it is moving slowly, it also wiggles its fins slowly. It has slightly fewer bones than Swizzle, meaning the bone buffer had to be padded a bit, but the vertex shader (which performs standard linear blend skinning) could work just the same. After fixing various 'wrong buffer' bugs which caused weird explosions of triangles, it was very satisfying to finally see the turtle swim in a circle, and start experimenting with different ways to steer it.
 
 The turtle calculates an average over a small patch of pixels, and its velocity is smoothed, so it will turn gracefully when crossing over a step change in the shader. The head turns more quickly, which gives it a bit of extra life.
 
-(video)
-
-Along with support for the turtle, it is now possible to have arbitrary numbers of characters in a level. This is the main barrier in the way of implementing later puzzles with different types of Swizzle and goals/obstacles for each one.
+Along with support for the turtle, it is now possible to have arbitrary numbers of characters in a level. This was the main barrier in the way of implementing later puzzles with different types of Swizzle and goals/obstacles for each one.
 
 ## what is next for Shaderland?
 
@@ -169,8 +167,10 @@ Time has really flown by (not helped by mental health struggles, unfortunately.)
 
 The next thing to implement is to finish building the level editor, which I will use to develop the remaining puzzles... and also give you to make your own Shaderland puzzles. (Alongside this, a sandbox for artistic purposes.)
 
-There is now a [fan discord](https://discord.gg/trfuXjTw6v) where you can follow development more granularly and give me feedback on the game. Big thanks to those who already have! I've addressed some of the issues that have arisen, including applying the sRGB OETF to the visual outputs of player shaders in order to make gradients perceptually uniform rather than linear. This makes them a lot easier to read!
+There is now a [fan discord](https://discord.gg/trfuXjTw6v) where you can follow development more granularly and give me feedback on the game. Big thanks to those who've already given their thoughts!
+
+I've addressed some of the issues that have arisen, including applying the sRGB OETF to the visual outputs of your shaders in order to make gradients perceptually uniform rather than linear. This makes it a lot easier to tell where the midpoint of a gradient is, and hopefully is less confusing. I intend to make this toggleable, as well as adding some other filtering options, e.g. an edge-detection filter.
 
 I have also been working on developing the narrative of Shaderland, both the content of it and how it's presented. I hope you will enjoy the story of who Lilith was, and the shady CCRU-esque occult organisation that you and she fell into. I hope to soon bring these various strands together and update the demo, and not long after that, reach the Early Access release.
 
-The next blog post will concern narrative and puzzle design.
+The next blog post will concern narrative and puzzle design! And of course, [read on](../2-1-variadic/) if you would like to learn about some Rust type system shenanigans.

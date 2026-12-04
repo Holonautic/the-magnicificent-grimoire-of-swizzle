@@ -57,4 +57,10 @@ resize_image(path=path, width=2000, op="fit_width", format="webp") %}
   </ul>
   {% endif %}
 </nav>
-{% endcomponent toc %}
+{% endcomponent toc %} {% component localvideo(path: string, alt: string) %}
+<video controls width="1000px" loading="lazy">
+  <source src="{{ path }}" type="video/mp4" />
+
+  <p>{{alt}}</p>
+</video>
+{% endcomponent localvideo %}
