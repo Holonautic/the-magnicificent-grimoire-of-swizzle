@@ -1,7 +1,7 @@
 +++
 title = "a tale of TYPES and TURTLES"
 description = "adding a new automaton to <cite>Shaderland</cite>, and meeting some esoteric programming features on the way"
-date = 2026-11-19
+date = 2026-11-28
 +++
 Welcome back: this is the second devlog of <cite>Shaderland</cite>, my graphics programming puzzle game. The [first part of this series](1-init) introduced the overall concept of the game and the story so far. So what's next?
 
@@ -89,7 +89,7 @@ Maybe, if I move off Iced, it would be possible to do all the relevant GPU opera
 
 Shaderland is a game whose core mechanic is a compiler. Reinventing wheels is generally considered unwise. Maybe I could take a leaf out of [Septabee](https://septabee.nekoweb.org/)'s book and emit LLVM IR... yeah, no, that is *way* more complicated than what I'm doing. As much fun as it would be to learn how to make a compiler backed by LLVM, the added complexity would only be useful if evaluating a handful of pixels was really a performance bottleneck and... probably not.
 
-## ok, we're implementing vector types
+## ok, we're implementing vector types (a type system adventure)
 
 So! We "just" need to alter the shader functions to have typed outputs, to alter the codegen to handle types, to alter the CPU evaluator to both store and lookup the node outputs in the right places, and other fun things like that.
 
@@ -99,234 +99,7 @@ The first step got three different output colour channels working, supporting th
 
 But it seems like a good time to get the whole thing in. We'll need full support for types, and it will be easier to design the puzzle progression once that's fully working already.
 
-I won't describe all of Shaderland's internal wiring in detail, but I did want to illustrate one case since it leads to some interesting corners of programming language design.
-
-### what if we had variadic generics
-
-Mostly, this amounted to duplicating code. Do everything for all the f32 inputs, and do it again for the vec3 inputs.
-
-Any time a programmer has to copy paste something, she will start to speculate about language features that would make it easier. Like what if you could have a varying number of generic parameters? Like what if you could specialise into
-```rust
-let n1: Node<(f32)>;
-let n2: Node<(f32, Vec3)>;
-let n3: Node<(f32, Vec3, Vec4)>;
-```
-from one piece of generic code and I wouldn't have to duplicate a bunch of code (with error-prone copy pasting) every time I want to add a new type to the compiler?
-
-This actually has a name: it's called "variadic generics" and it's been proposed [a few times](https://github.com/rust-lang/lang-team/blob/main/src/design_notes/variadic_generics.md), [for example](https://gist.github.com/soqb/9ce3d4502cc16957b80c388c390baafc). Actually it turns out that there was very recently [a survey](https://blog.rust-lang.org/inside-rust/2026/10/27/variadic-generics-micro-survey-results/) on this very subject. The result was mostly 'this would be neat', so maybe Rust will have that in the future. Right now, though, it doesn't.
-
-So we have to try something else...
-
-### more and more data
-
-In any case, the function emitted by each node has so far been represented by an enum, and here I mean the classic C-like kind which is just a fancy integer. Something like this...
-
-```rust
-#[repr(usize)]
-pub enum ShaderFunction {
-    Add,
-    Multiply,
-    Divide,
-    Subtract,
-    Step,
-    Modulo,
-    Abs,
-    Sqrt,
-    Sin,
-    Atan2,
-    InputX,
-    InputY,
-    InputT,
-    Output,
-    LineStep,
-    Cube,
-}
-```
-
-Adding more types ended up amounting to splitting the `ShaderFunction` enum into variants that contain other enums like `ShaderFunction::F32(ShaderFunctionF32)`, based on output type. I considered further splitting it to also have variants for input type but ended up that would add unnecessary complexity.
-
-Now, instead of having 0-4 arguments, nodes can have 0-4 f32 arguments and 0-4 vec3 arguments. All these arguments are stored in fixed-size ArrayVecs allocated inside the `Node` itself (which is ultimately stored on the heap inside the [petgraph](https://docs.rs/petgraph/latest/petgraph/index.html) DAG). This has the drawback that the amount of space taken up by a node will grow as I add more types: it needs space for four f32s, four vec3s and so on.
-
-This could become a problem at some point if I end up wanting loads more types? At the moment a node is 168 bytes, with 104 of those bytes going to storing the field values. Since we spend a lot of time iterating over nodes, this could affect cache efficency. But right now this is far from a performance bottleneck, so we'll cross that bridge later if necessary (e.g. switching to a struct-of-arrays representation?).
-
-Right now, no nodes actually *use* all four of either input type, but we might want more complex nodes in the future, for example a node that creates a diagonal line with a particular slope and intercept. Ideally, I would like the player to be able to create their own node groups, though it remains to be determined how that will interact with puzzle designs that restrict the available nodes.
-
-### macros... rule?
-
-As a result of this, we are ending up with a lot of `thing_f32` and `thing_vec3` code in functions which evaluate nodes, emit shader code, etc. Nodes are now carrying around `NodeFields` with a `.f32` field, a `.vec3` field and so on. And there's some new bits and pieces going around, like a `Type` enum which (you'll never guess) represents different types, and a cousin `Value` enum whose variants can wrap `f32`s and `vec3`s, and...
-
-Honestly it is starting to feel unpleasantly messy and the risk of bugs feels high, and we're only on two types still. Is writing a compiler just like this?
-
-Anyway, there are a couple of ways to solve this code duplication.
-
-One is to write a little generic function inside the larger function. An example, from the code path that evaluates the shader on the CPU while inspecting a certain pixel:
-```rust
-fn fetch_args<T>(fields: impl Iterator<Item = Field<T>>, ty: Type)
-    -> Result<ArrayVec<[T; 4]>, Error> {
-    fields.enumerate()
-        .map(|(field_index, field)| 
-            /* do some stuff that's the same for each type */
-        )
-        .collect()
-}
-```
-Did you know that if you `collect` an iterator of `Result<T>`s into a `Result<Collection<T>>`, it just automatically does what you'd want it to do, i.e. give `Err` on the first `Err` and `Ok` if they're all `Ok`? Sometimes Rust is like, *too* nice.
-
-Once you've defined this function, you can call it like this:
-```rust
-fetch_args(node.fields.f32.iter(), Type::F32)
-```
-Rust will infer the type of `T` is `f32`, though you still have to supply the `Type` enum. (There is a solution to this...)
-
-However this doesn't always get you there; sometimes you need to copy the *shape* of the code but there are places where the code depends on specialisation in a way that isn't so easily expressed by the type system.
-
-In this case, a previous node's output at a certain position is stored in a `Value` enum on that node, which might be a variant like `Vec3(vec3)` or `F32(f32)`, and I want to unwrap it appropriately (and produce an `Err` if it's the wrong type, because this indicates a bug in the compiler). In the duplicated code this just looked like...
-```rust
-match value {
-    Some(Value::F32(val)) => Ok(val),
-    None => Err(InputError::Missing)
-    _ => Err(InputError::Type),
-}
-//...
-match value {
-    Some(Value::Vec3(val)) => Ok(val),
-    None => Err(InputError::Missing),
-    _ => Err(InputError::Type),
-}
-```
-At first, I couldn't think of a good way to specialise like this in a generic function, because match statements must return a consistent type. If you try to be clever and write something like this...
-```rust
-match (ty, value) {
-    Some((Type::F32, Value::F32(val))) => Ok(val),//Result<f32>
-    Some((Type::Vec3, Value::Vec3(val))) => Ok(val),//Result<Vec3>
-    None => Err(InputError::Missing)
-    _ => Err(InputError::Type)
-}
-```
-...it gives a type error, for obvious reasons that nevertheless only became 'obvious' after I'd written it and gotten a compile error ;p
-
-Another point of friction is that generic functions can't close over their scope, so you have to feed in lots of additional references. For example, in one function, I need to collate the inputs to a node, either from the constant 'literal' values or from a previous node. The function signature for this operation needs to be something like
-```rust
-fn fetch_args<T>(
-    fields: impl Iterator<Item = Field<T>>,
-    edges_in: Edges,
-    graph: &StableGraph<Node, Edge>
-)
-```
-and it's all pretty noisy.
-
-What about macros? I'm not quite so familiar with Rust macros, so this was a nice opportunity to get better at them. Unlike functions, macros take 'meta-variables' which have types like `expr`, `literal` or `path`. After some trial and error I found I mostly wanted to feed them `expr` (for 'use this field of this struct') and 'path' (for 'use this enum variant').
-
-We can write a macro along these lines...
-```rust
-macro_rules! fetch_args {
-    ($fields: expr,$ty: path,$value: path)
- => {
-    $fields.enumerate()
-        .map(|(field_index, field)| {
-            /* do some stuff that's essentially the same for each type */
-        })
-        .collect::<Result<ArrayVec<[_;4]>>,Error>()
- }
-```
-and now 'calling' it looks pretty similar to the generic function, except we also need to supply the variant of `Value` to use:
-```rust
-fetch_args!(node.fields.f32, Type::F32, Value::F32)
-```
-and the troublesome match statement looks like...
-```rust
-Some($value(value)) => Ok(value),
-None => Err(InputError::Missing),
-_ => Err(InputError::Input)
-```
-This works because the two different macro expansions end up having different types. Macro expansion precedes the type system, so in this instance it ends up effectively a lot closer to duck typing: if you give it an invalid combination of types it will cause an error somewhere *inside* the macro code, rather than immediately spotting it at the call site.
-
-### but actually generics save the day?
-
-However, something still feels off about this. Why do we need to type out f32 three times every time we use this pattern? Must we really abandon the type system? What if there *was* a way to abstract out this repetition?
-
-After some more thought, I realised I could make all this introspection stuff work using generics. Ultimately the `Type` and `Value` enums are just glue; really, it would be nice if we could use the actual `f32` and `Vec3` types directly (in a way that can easily be extended once other types get added). That ends up looking like this...
-
-```rust
-pub trait ShaderType {
-    const TYPE: Type;
-}
-
-impl ShaderType for f32 {
-    const TYPE: Type = Type::F32;
-}
-//etc.
-
-pub trait UnwrapValue<T> {
-    fn unwrap(self) -> Result<T, InputError>;
-}
-
-impl UnwrapValue<f32> for Value {
-    fn unwrap(self) -> Result<f32, InputError> {
-        match self {
-            Value::F32(val) => Ok(val),
-            _ => Err(InputError::Type)
-        }
-    }
-}
-```
-
-Generic traits can also be used to map from types to repeated code. For example, a common need is iterating over the appropriate array in a struct of arrays of different types, and that can be done by implementing a trait multiple times for a type with different type arguments...
-```rust
-pub struct NodeFields {
-    pub f32: ArrayVec<[Field<f32>; MAX_FIELDS]>,
-    pub vec3: ArrayVec<[Field<Vec3A>; MAX_FIELDS]>,
-}
-
-pub trait FieldIterator<'a, T: 'a> {
-    fn iter(&'a self) -> impl Iterator<Item = &'a Field<T>>;
-}
-
-impl<'a> FieldIterator<'a, f32> for NodeFields {
-    fn iter(&'a self) -> impl Iterator<Item = &'a Field<f32>> {
-        self.f32.iter()
-    }
-}
-//etc.
-```
-If we only had to do operations like 'iterate over each array in the `NodeFields` struct' in one place, this would be entirely pointless, but now it's doing some DRY work throughout the codebase.
-
-With these weapons in hand, implementing the generic function becomes possible! Now the signature ends up looking like...
-
-```rust
-fn fetch_args<'a, T: 'a + ShaderType + Default + Copy>(
-    fields: &'a impl FieldIterator<'a, T>,
-    //and also all the other stuff in the scope it needs
-) -> Result<ArrayVec<[T; 4]>, InputError>
-where
-    elements::Value: UnwrapValue<T>,
-{/*... do some stuff... */}
-```
-and the troublesome match statement can be reduced to
-```rust
-value.ok_or(InputError::Missing).and_then(Value::unwrap)
-```
-and the call site is just
-```rust
-fetch_args::<f32>(self.fields, //whatever other stuff)
-```
-...which makes all the assumptions a lot more explicit at least. Is this 'more Rusty'? I'll be real, at this point I do not know. But it ought to compile out pretty much the same after LLVM's had its fun with inlining everything.
-
-But this still feels like it could be better! After *this* refactor I realised that pretty much all these generic functions end up working the same way: take the fields of the relevant type `T`, iterate them and map some closure that's built inside the generic function but generally maps `Thing<T>` to `OtherThing<T>`, then collect them; after doing that for each type on `NodeFields` it's time to feed all those little groups into some other function.
-
-For example, once we've constructed `arguments_f32` and `arguments_vec3` using the generic `fetch_args` for each type, we can feed them into `evaluate_node(arguments_f32, arguments_vec3, position, time)`.
-
-Well, really, it would be nice if the `NodeFields` could be generic, along the lines of...
-
-```rust
-pub struct NodeFields<Collection> {
-    pub f32: Collection<f32>,
-    pub vec3: Collection<Vec3>,
-}
-```
-and then create some kind of 'generic map' where each thing gets mapped with the appropriate specialisation of the generic function. But that is what's known as a [higher-kinded type](https://en.wikipedia.org/wiki/Kind_(type_theory)), and Rust doesn't have those. (Not without some [mindbending hackery](https://hugopeters.me/posts/14/) anyway).
-
-I think that's enough mucking about for now. A more elegant design likely awaits somewhere.
+Implementing this led to some interesting corners of Rust present and future. Without variadic generics, what can we do to avoid code repetition and make our design intent clear to the compiler? This ended up being such a big tangent I've moved it all to a [separate article](./2.5-variadic).
 
 ## visuals for vector-typed nodes
 
@@ -338,7 +111,7 @@ The first step was to create some nodes which represent vector operations. There
 
 More complex is how to represent dot and cross products, some of the most fundamental vector operations. They're named after the usual notations used: $\mathbf{u}\cdot\mathbf{v}$ is the [dot product](https://en.wikipedia.org/wiki/Dot_product) and $\mathbf{u}\times\mathbf{v}$ is the [cross product](https://en.wikipedia.org/wiki/Cross_product). Both of them have elegant geometric interpretations, but it's hard to show at a glance what they do.
 
-The nodes in Shaderland so far fall into two groups: either they just show the standard maths symbol ($+$,$\times$,$\sqrt{\thinspace}$ etc.) or they are a small plot of the function. A few have a little diagram, like `atan` showing the angle between two lines.
+The node icons in Shaderland so far fall into two groups: either they just show the standard maths symbol ($+$,$\times$,$\sqrt{\thinspace}$ etc.) or they are a small plot of the function. A few have a little diagram, like `atan` showing the angle between two lines.
 
 With the cross product, the illustration could show that they make a perpendicular vector. For the dot product, there isn't really such a great visual for 'a scalar representing how parallel two vectors are'. However, dot products correspond to projection, so I tried to illustrate the projection of one vector against another vector. This isn't exactly the dot product, which scales with the length of both vectors, but hopefully close enough to communicate the gist.
 
@@ -348,8 +121,54 @@ Here are the new node symbols, first iteration...
 
 Hopefully these are all self-explanatory once you're familiar with the scalar versions of those nodes. The one I'm least sure about is the dot product; if you squint, you can kind of make out what the diagram is showing, but really it looks more like a piece of [Russian constructivism](https://en.wikipedia.org/wiki/Beat_the_Whites_with_the_Red_Wedge). Perhaps with some more iteration on the colours it will be clearer. Anyway...
 
+### node interaction widgets
+
+If nodes can store vectors, how do we depict them? It took a while to iterate on the widget design and getting it all to work well. While I was here, I also wanted to improve the look and feel of numerical inputs in general, since that's been a persistent point of confusion for players.
+
+First, the scalar numerical inputs. They now display a horizontal ruler when hovered, which moves with the mouse to show the amount the value has been adjusted. There's also a ratchet-clicking sound. I believe with this it will be immediately clear how the control works.
+
+(video)
+
+Second, the vector-valued inputs. This needed something a bit more complex. Showing all the components for every input would be very cluttered, and I wanted a simple visual representation to show the rough size and sign of the three vector components. When hovering, three numerical inputs appear to adjust each control. The line length is based on the `tanh` of the length, so for very large components it saturates and doesn't cover the whole screen.
+
+(video)
+
+The three lines resemble the axes of a 3D space, and each line connects to its corresponding numerical input in a way that is *hopefully* intuitive (with colour tints to help reinforce the assocation of x and red, y and green, and z and blue). I'm not 100% that the arrangement of the values in the vector, which has z at the top and x at the bottom when the values are positive, will be intuitive. Hopefully, though, players will discover how these widgets work by fiddling with them.
+
 ### even more ribbon cables!
 
-Next up is altering the shader that draws links between nodes to support a parallel shift and create a ribbon-cable like representation for vector-valued links. The links between nodes in Shaderland are simply Bézier curves with the handles scaled based on the distance between the nodes. It doesn't really look great when the input is to the right of the output but otherwise works quite well.
+Next up is altering the shader that draws links between nodes to support a parallel shift and create a ribbon-cable like representation for vector-valued links. The links between nodes in Shaderland are simply Bézier curves with the handles scaled based on the distance between the nodes. It doesn't really look great when the input is to the right of the output, but otherwise works quite well.
 
-The actual links between nodes are made by instancing lots of procedurally generated cylinders, so I can slide vertices in the direction of the curves [Frenet-Serret normal](https://en.wikipedia.org/wiki/Frenet%E2%80%93Serret_formulas) to make a ribbon.
+The actual links between nodes are made by instancing lots of procedurally generated cylinders, so I can slide vertices in the direction of the curve's [Frenet-Serret normal](https://en.wikipedia.org/wiki/Frenet%E2%80%93Serret_formulas) to make a ribbon.
+
+(Incidentally, these curves are drawn by instancing a bunch of cylinders. The CPU produces a buffer of instances with start and endpoints and directions at the sampled point on the curve, and the vertex shader procedurally generates a triangle strip for each instance.)
+
+(video)
+
+## the turtle moves
+
+With all this set up, it became possible to implement the turtle. One demo of how it works is to create a circular or spiral motion, using a vector cross product...
+
+(video)
+
+...which also coincidentally makes the bi pride flag.
+
+The turtle's animation is all based on its speed. When it is moving slowly, it also wiggles its fins slowly. It has slightly fewer bones than Swizzle, meaning the bone buffer had to be padded a bit, but the vertex shader (which performs standard linear blend skinning) could work just the same. After fixing various 'wrong buffer' bugs which caused weird explosions of triangles, it was very satisfying to finally see the turtle swim in a circle, and start experimenting with different ways to steer it.
+
+The turtle calculates an average over a small patch of pixels, and its velocity is smoothed, so it will turn gracefully when crossing over a step change in the shader. The head turns more quickly, which gives it a bit of extra life.
+
+(video)
+
+Along with support for the turtle, it is now possible to have arbitrary numbers of characters in a level. This is the main barrier in the way of implementing later puzzles with different types of Swizzle and goals/obstacles for each one.
+
+### what is next for Shaderland?
+
+Time has really flown by (not helped by mental health struggles, unfortunately.) The planned Early Access release date is rapidly approaching.
+
+The next thing to implement is to finish building the level editor, which I will use to develop the remaining puzzles... and also give you to make your own Shaderland puzzles. (Alongside this, a sandbox for artistic purposes.)
+
+There is now a [fan discord](https://discord.gg/trfuXjTw6v) where you can follow development more granularly and give me feedback on the game. Big thanks to those who already have! I've addressed some of the issues that have arisen, including applying the sRGB OETF to the visual outputs of player shaders in order to make gradients perceptually uniform rather than linear. This makes them a lot easier to read!
+
+I have also been working on developing the narrative of Shaderland, both the content of it and how it's presented. I hope you will enjoy the story of who Lilith was, and the shady CCRU-esque occult organisation that you and she fell into. I hope to soon bring these various strands together and update the demo, and not long after that, reach the Early Access release.
+
+The next blog post will concern narrative and puzzle design.
