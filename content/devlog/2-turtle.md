@@ -63,7 +63,9 @@ When all nodes emit the same data type, it is easy to store the output of each n
 
 ### take advantage of naga's [intermediate representation](https://docs.rs/naga/latest/naga/ir/index.html)?
 
-[Naga](https://docs.rs/naga/latest/naga/index.html) is WGPU's shader compiler, which compiles languages like WGSL and GLSL into representations like SPIR-V which can be sent to the graphics card. There's a whole convoluted chain of compilation here, because once the SPIR-V gets to the graphics card it will get *further* compiled into the actual ISA by the driver.
+[Naga](https://docs.rs/naga/latest/naga/index.html) is WGPU's shader compiler, which compiles languages like WGSL and GLSL into representations like SPIR-V which can be sent to the driver through the Vulkan API. There's a whole convoluted chain of compilation here, because once the SPIR-V gets to the graphics card driver, it will get *further* compiled into the actual chip's ISA. The whole chain is something like this...
+
+$$\text{node graph} \xrightarrow{\text{Shaderland}} \text{WGSL} \xrightarrow{\text{Naga}} \text{SPIR-V} \xrightarrow{\text{driver's Vulkan implementation}} \text{GPU instructions}$$
 
 But anyway. Every time you change the structure of the graph in Shaderland, it recompiles the whole shader with Naga to create a module in Naga's IR.
 
