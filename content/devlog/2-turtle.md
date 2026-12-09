@@ -51,11 +51,11 @@ Before we get to the turtle, we need to introduce the concept of colour channels
 
 Shader code involves, generally speaking, a lot of vector manipulation. There are a few reasons for this. The main one is just that that's just the sort of maths we need to do in graphics, since we're usually transforming points in spaces. It also has to do with vectorisation in the computing sense, performing SIMD instructions in vector registers. So, we wouldn't really be learning much about graphics without doing any vector calculations. 
 
-Most shader node editors also support multiple vector types. In Blender for example, data types are represented by colours, and the structure of the data being manipualted is represented by shapes. So a single floating-point number that varies per element (e.g. per vertex in a mesh) is represented by a grey diamond; a constant vector type is a blue rectangle, a socket which supports multiple structures is a circle, and so on. Blender 5.2.3 has at least 14 data types.
+Most shader node editors also support multiple vector types. In Blender for example, data types are represented by colours, and the structure of the data being manipulated is represented by shapes. So a single floating-point number that varies per element (e.g. per vertex in a mesh) is represented by a grey diamond; a constant vector type is a blue rectangle, a socket which supports multiple structures is a circle, and so on. Blender 5.2.3 has at least 14 data types.
 
 {{<image path="img/blender_nodes.png" alt="An example of some Blender nodes showing a few of the different types." /> }}
 
-Shaderland isn't going to go quite that far! But we certainly need at least vec3s.
+Shaderland isn't going to go quite that far! But we certainly need at least `vec3`s.
 
 Making this work was a little involved. Generating the main shader code wasn't so hard, since WGSL supports type inference, so emitting statements like `let node_13 = //some function` would work just fine whether that function returns a scalar or a vector. However, the nodes must also emit another shader which previews the output of each node, and a CPU-side evaluation path used for evaluating the automaton, and that's more complex.
 
@@ -141,7 +141,7 @@ The three lines resemble the axes of a 3D space, and each line connects to its c
 
 ### even more ribbon cables!
 
-Next up is altering the shader that draws links between nodes to support a parallel shift and create a ribbon-cable like representation for vector-valued links. The links between nodes in Shaderland are simply Bézier curves with the handles scaled based on the distance between the nodes. It doesn't really look great when the input is to the right of the output, but otherwise works quite well.
+Next up is drawing a ribbon-cable like representation for vector-valued links between nodes. These links Shaderland are simply Bézier curves, with the handles scaled based on the distance between the nodes. It doesn't really look great when the input is to the right of the output, but otherwise works quite well.
 
 The actual links between nodes are made by instancing lots of procedurally generated cylinders, so I can slide vertices in the direction of the curve's [Frenet-Serret normal](https://en.wikipedia.org/wiki/Frenet%E2%80%93Serret_formulas) to make a ribbon.
 
@@ -155,11 +155,13 @@ With all this set up, it became possible to implement the turtle. One demo of ho
 
 {{<localvideo path="/video/turtle-swim.mp4" alt="The turtle swims around an arrangement of concentric rings designed to make it swim in circles."/>}}
 
-...which also coincidentally makes a nice little bi pride flag. (Perhaps we should see what motions the other pride flags give...)
+...which also coincidentally makes turtle solutions resemble a nice little bi pride flag. (Perhaps we should see what motions the other pride flags give...)
 
-The turtle's animation is all based on its speed. When it is moving slowly, it also wiggles its fins slowly. It has slightly fewer bones than Swizzle, meaning the bone buffer had to be padded a bit, but the vertex shader (which performs standard linear blend skinning) could work just the same. After fixing various 'wrong buffer' bugs which caused weird explosions of triangles, it was very satisfying to finally see the turtle swim in a circle, and start experimenting with different ways to steer it.
+The turtle's animation is all based on its speed. When it is moving slowly, it also wiggles its fins slowly. It has slightly fewer bones than Swizzle, meaning the bone buffer had to be padded a bit, but the vertex shader (which performs standard linear blend skinning) could work just the same.
 
-The turtle calculates an average over a small patch of pixels, and its velocity is smoothed, so it will turn gracefully when crossing over a step change in the shader. The head turns more quickly, which gives it a bit of extra life.
+After fixing various 'wrong buffer' bugs which caused weird explosions of triangles, it was very satisfying to finally see the turtle swim in a circle, and start experimenting with different ways to steer it.
+
+The turtle calculates an average over a small patch of pixels, and its velocity is smoothed, so it will turn at least somewhat gracefully when crossing over a step change in the shader. The head turns more quickly, which gives it a bit of extra life. I plan to extend the animations so that the left and right fins can move at different speeds.
 
 Along with support for the turtle, it is now possible to have arbitrary numbers of characters in a level. This was the main barrier in the way of implementing later puzzles with different types of Swizzle and goals/obstacles for each one.
 
